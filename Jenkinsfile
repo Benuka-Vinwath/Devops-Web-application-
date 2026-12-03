@@ -34,10 +34,10 @@ pipeline {
         stage('Smoke test') {
             steps {
                 // give the backend time to run migrations, then check the API answers through nginx
-                // (run inside the frontend container: "localhost" differs when Jenkins itself is in a container)
+                // (run inside the frontend container; 127.0.0.1 because "localhost" resolves to IPv6 there and nginx listens on IPv4 only)
                 sh '''
                     for i in $(seq 1 20); do
-                        docker compose exec -T frontend wget -qO- http://localhost/api/trails > /dev/null && echo "API is up" && exit 0
+                        docker compose exec -T frontend wget -qO- http://127.0.0.1/api/trails > /dev/null && echo "API is up" && exit 0
                         sleep 3
                     done
                     docker compose logs --tail 50 backend
