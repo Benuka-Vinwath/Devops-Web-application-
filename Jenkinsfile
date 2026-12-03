@@ -14,7 +14,8 @@ pipeline {
             steps {
                 // the .env file is stored in Jenkins as a "Secret file" credential, never in Git
                 withCredentials([file(credentialsId: 'ravens-env', variable: 'ENV_FILE')]) {
-                    sh 'cp "$ENV_FILE" .env'
+                    // the credential file is read-only and cp keeps that mode, so remove last build's copy first
+                    sh 'rm -f .env && cp "$ENV_FILE" .env'
                 }
             }
         }
