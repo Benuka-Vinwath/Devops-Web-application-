@@ -1,5 +1,6 @@
 pipeline {
-    agent any
+    // runs on the lab's agent, which uses the student's rootless Docker
+    agent { label 'rootless-docker' }
 
     stages {
         stage('Check Docker') {
