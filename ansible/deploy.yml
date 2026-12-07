@@ -1,0 +1,47 @@
+# Deploys the images Jenkins pushed to Docker Hub onto the Azure VM.
+# Assumes Docker is installed on the VM and azureuser is in the docker group (done during manual setup).
+- name: Deploy Raven's Trail
+  hosts: azure
+  vars:
+    app_dir: /home/azureuser/ravens-trail
+    compose_env:
+      DOCKERHUB_USER: "{{ dockerhub_user }}"
+      IMAGE_TAG: "{{ image_tag }}"
+
+  tasks:
+    - name: Create app folder
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+
+    - name: Copy compose file
+      ansible.builtin.copy:
+        src: ../docker-compose.yml
+        dest: "{{ app_dir }}/docker-compose.yml"
+
+    - name: Copy secrets
+      ansible.builtin.copy:
+        src: "{{ env_file }}"
+        dest: "{{ app_dir }}/.env"
+        mode: "0600"
+
+    - name: Pull new images from Docker Hub
+      ansible.builtin.command: docker compose pull backend frontend
+      args:
+        chdir: "{{ app_dir }}"
+      environment: "{{ compose_env }}"
+
+    - name: Start containers
+      ansible.builtin.command: docker compose up -d --no-build --remove-orphans
+      args:
+        chdir: "{{ app_dir }}"
+      environment: "{{ compose_env }}"
+
+    # 127.0.0.1, not localhost: same IPv6 issue as the old smoke test
+    - name: Smoke test the API
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8888/api/trails
+      register: api
+      until: api.status == 200
+      retries: 20
+      delay: 3

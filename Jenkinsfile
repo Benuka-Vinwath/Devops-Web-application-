@@ -2,6 +2,12 @@ pipeline {
     // runs on the lab's agent, which uses the student's rootless Docker
     agent { label 'rootless-docker' }
 
+    environment {
+        DOCKERHUB_USER = 'benuka0617'
+        // each build gets its own image tag, so any build can be redeployed or rolled back
+        IMAGE_TAG = "${env.BUILD_NUMBER}"
+    }
+
     stages {
         stage('Check Docker') {
             steps {
@@ -10,47 +16,51 @@ pipeline {
             }
         }
 
-        stage('Prepare .env') {
+        stage('Build') {
             steps {
-                // the .env file is stored in Jenkins as a "Secret file" credential, never in Git
-                withCredentials([file(credentialsId: 'ravens-env', variable: 'ENV_FILE')]) {
-                    // the credential file is read-only and cp keeps that mode, so remove last build's copy first
-                    sh 'rm -f .env && cp "$ENV_FILE" .env'
+                sh 'docker compose build backend frontend'
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DH_USER', passwordVariable: 'DH_TOKEN')]) {
+                    sh 'echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin'
+                    sh 'docker compose push backend frontend'
                 }
             }
         }
 
-        stage('Build') {
+        stage('Deploy to Azure (Ansible)') {
             steps {
-                sh 'docker compose build'
-            }
-        }
-
-        stage('Deploy') {
-            steps {
-                sh 'docker compose up -d'
-            }
-        }
-
-        stage('Smoke test') {
-            steps {
-                // give the backend time to run migrations, then check the API answers through nginx
-                // (run inside the frontend container; 127.0.0.1 because "localhost" resolves to IPv6 there and nginx listens on IPv4 only)
-                sh '''
-                    for i in $(seq 1 20); do
-                        docker compose exec -T frontend wget -qO- http://127.0.0.1/api/trails > /dev/null && echo "API is up" && exit 0
-                        sleep 3
-                    done
-                    docker compose logs --tail 50 backend
-                    exit 1
-                '''
+                sh 'docker build -t ravens-ansible ansible'
+                // secrets are mounted read-only into the Ansible container, never written to the workspace
+                withCredentials([
+                    file(credentialsId: 'ravens-env', variable: 'ENV_FILE'),
+                    sshUserPrivateKey(credentialsId: 'azure-vm-ssh', keyFileVariable: 'SSH_KEY')
+                ]) {
+                    sh '''
+                        docker run --rm \
+                            -v "$PWD":/work -w /work/ansible \
+                            -v "$SSH_KEY":/run/ssh_key:ro \
+                            -v "$ENV_FILE":/run/app.env:ro \
+                            -e ANSIBLE_HOST_KEY_CHECKING=False \
+                            ravens-ansible \
+                            ansible-playbook -i inventory.ini deploy.yml \
+                                --private-key /run/ssh_key \
+                                -e env_file=/run/app.env \
+                                -e dockerhub_user="$DOCKERHUB_USER" \
+                                -e image_tag="$IMAGE_TAG"
+                    '''
+                }
             }
         }
     }
 
     post {
         always {
-            sh 'docker compose ps'
+            // the lab PC is shared: don't leave Docker Hub credentials behind
+            sh 'docker logout || true'
         }
     }
 }
