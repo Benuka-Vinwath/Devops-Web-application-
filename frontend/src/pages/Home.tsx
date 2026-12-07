@@ -107,7 +107,8 @@ export default function Home() {
               transition={{ duration: 0.9, delay: 0.3, ease }}
               className="max-w-[17rem] text-sm leading-relaxed text-white/75"
             >
-              Discover handpicked hiking routes across the hill country. 
+              Discover handpicked hiking routes across the hill country. Book gear, park safely and plan your
+              budget before you ever lace up.
             </motion.p>
 
             {trails && (
