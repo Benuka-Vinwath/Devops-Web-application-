@@ -37,7 +37,8 @@ pipeline {
                 // secrets are mounted read-only into the Ansible container, never written to the workspace
                 withCredentials([
                     file(credentialsId: 'ravens-env', variable: 'ENV_FILE'),
-                    sshUserPrivateKey(credentialsId: 'azure-vm-ssh', keyFileVariable: 'SSH_KEY')
+                    // uploaded as a Secret file: pasting keys into Jenkins corrupted them
+                    file(credentialsId: 'azure-vm-key', variable: 'SSH_KEY')
                 ]) {
                     sh '''
                         docker run --rm \
