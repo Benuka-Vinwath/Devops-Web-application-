@@ -45,12 +45,16 @@ pipeline {
                             -v "$SSH_KEY":/run/ssh_key:ro \
                             -v "$ENV_FILE":/run/app.env:ro \
                             -e ANSIBLE_HOST_KEY_CHECKING=False \
-                            ravens-ansible \
-                            ansible-playbook -i inventory.ini deploy.yml \
-                                --private-key /run/ssh_key \
-                                -e env_file=/run/app.env \
-                                -e dockerhub_user="$DOCKERHUB_USER" \
-                                -e image_tag="$IMAGE_TAG"
+                            -e DOCKERHUB_USER -e IMAGE_TAG \
+                            ravens-ansible sh -c '
+                                # keys pasted into Jenkins often lose the final newline or gain \\r, which ssh rejects
+                                tr -d "\\r" < /run/ssh_key > /tmp/ssh_key && echo >> /tmp/ssh_key && chmod 600 /tmp/ssh_key
+                                ansible-playbook -i inventory.ini deploy.yml \
+                                    --private-key /tmp/ssh_key \
+                                    -e env_file=/run/app.env \
+                                    -e dockerhub_user="$DOCKERHUB_USER" \
+                                    -e image_tag="$IMAGE_TAG"
+                            '
                     '''
                 }
             }
