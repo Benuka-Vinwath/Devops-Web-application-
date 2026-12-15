@@ -95,7 +95,7 @@ export default function Home() {
           >
             Sri Lanka's
             <br />
-            <span className="text-white/45">Wildest</span>
+            <span className="text-white/45">Wild</span>
             <br />
             Trails
           </motion.h1>
